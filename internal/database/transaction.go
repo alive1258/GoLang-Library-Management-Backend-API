@@ -2,18 +2,37 @@ package database
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Querier abstracts *pgxpool.Pool and pgx.Tx so repositories can run
-// inside or outside a transaction without changes.
-type Querier interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconnCommandTag, error)
+// DBTX is the common interface satisfied by *pgxpool.Pool and pgx.Tx.
+type DBTX interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// pgconnCommandTag aliases pgconn.CommandTag to avoid extra import noise.
-// (Kept simple: use pgconn directly in implementation below.)
-type pgconnCommandTag = interface{ RowsAffected() int64 }
+// WithTx runs fn inside a database transaction. If fn returns an error,
+// the transaction is rolled back; otherwise it is committed.
+func WithTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx) // safe no-op after commit
+	}()
+
+	if err := fn(tx); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
+}
