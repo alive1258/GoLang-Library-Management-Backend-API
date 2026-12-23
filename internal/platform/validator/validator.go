@@ -1,9 +1,6 @@
 package validator
 
 import (
-	"net/http"
-
-	"library-management-api/internal/platform/response"
 	"library-management-api/internal/shared/errors"
 
 	"github.com/go-playground/validator/v10"
@@ -33,7 +30,6 @@ func (cv *CustomValidator) Validate(i any) error {
 	return nil
 }
 
-// BindAndValidate binds the request body and validates it.
 func BindAndValidate(c echo.Context, i any) error {
 	if err := c.Bind(i); err != nil {
 		return errors.BadRequest("INVALID_REQUEST", "Invalid request body")
@@ -43,6 +39,3 @@ func BindAndValidate(c echo.Context, i any) error {
 	}
 	return nil
 }
-
-var _ = http.StatusOK
-var _ = response.OK
